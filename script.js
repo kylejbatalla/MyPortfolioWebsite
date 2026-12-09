@@ -106,6 +106,7 @@ function cached(key, w, h, draw){
   CACHE.set(key,c); return c;
 }
 function blit(c, x, y){ ctx.drawImage(c, Math.round(x), Math.round(y)); }
+const qs = v => Math.round(v*5)/5;   // snap sizes to 0.2 steps so each tree/rock image is drawn once and reused
 const LEAF = {  // outline, dark, mid, light, sparkle
   day:  ['#173d1c','#2d6a2a','#479a38','#78c44a','#b2e46e'],
   dusk: ['#0c1a18','#183428','#25503a','#3a6e4c','#5e9068'],
@@ -192,7 +193,7 @@ function drawDecor(){
     const [pt,pf,pr,pb,ps]=D.rate;
     if(r<pt) tuft(x,y,D.tuft,k);
     else if(r<pt+pf) flower(x,y,D.flowers[Math.floor(hash(k*7)*D.flowers.length)],k);
-    else if(r<pt+pf+pr) blit(rock(k%5, 0.6+hash(k)*0.5, !!D.rockSnow), x, y-Math.round(9*(0.6+hash(k)*0.5))-1);
+    else if(r<pt+pf+pr){ const c=rock(k%5, qs(0.6+hash(k)*0.5), !!D.rockSnow); blit(c, x, y-c.height+1); }
     else if(r<pt+pf+pr+pb && k%3===0) blit(bush(k%6, D.pal||'day', z===1&&hash(k*5)>0.5?'#e8344a':null), x-8, y-18);
     else if(r<pt+pf+pr+pb+ps) { if(D.shroom && hash(k*9)>0.5) shroom(x,y); else blit(stump(k%3), x-6, y-13); }
   }
@@ -204,16 +205,152 @@ const WATER_PAL = {  // glint, ripple line, soft line, deep, base
   sunset: ['#ffcf94','#c2648c','#8a4a8a','#45306e','#6a3c82'],
 };
 function waterTile(f, pal='day'){
-  const C=WATER_PAL[pal];
+  const C=WATER_PAL[pal].map(h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]);
   return cached(`water${f}${pal}`, 128, 32, ()=>{
-    const ph=f*Math.PI/2, X=Math.PI*2/128, Y=Math.PI*2/32;
+    const img=ctx.createImageData(128,32), d=img.data, ph=f*Math.PI/2, X=Math.PI*2/128, Y=Math.PI*2/32;
     for(let y=0;y<32;y++) for(let x=0;x<128;x++){
       const v = Math.sin(x*X*6 + Math.sin(y*Y*2+ph)*1.8 + ph)
               + Math.sin(y*Y*3 + Math.sin(x*X*10)*1.4 - ph)*0.8
               + Math.sin((x*X*4 + y*Y*1) + ph*0.5)*0.5;
       // thin wavy contour lines make the ripple "net"; peaks become bright glints
-      R(x,y,1,1, v>1.95?C[0] : (v>0.95&&v<1.22)?C[1] : (v>-0.35&&v<-0.15)?C[2] : v<-1.7?C[3] : C[4]);
+      const c = v>1.95?C[0] : (v>0.95&&v<1.22)?C[1] : (v>-0.35&&v<-0.15)?C[2] : v<-1.7?C[3] : C[4], i=(y*128+x)*4;
+      d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; d[i+3]=255;
     }
+    ctx.putImageData(img,0,0);
+  });
+}
+function hill(r, ry, col, tip){
+  r=Math.max(8,Math.round(r/4)*4); const h=Math.ceil(r*ry)+1;
+  return cached(`hill${r}|${ry}|${col}|${tip}`, 2*r+1, h, ()=>{ for(let dx=-r;dx<=r;dx++){ const hh=r*ry*Math.sqrt(1-(dx/r)**2); R(dx+r,h-hh,1,hh,col); if(tip) R(dx+r,h-hh,1,1,tip); } });
+}
+function farBuilding(k){
+  const h=Math.round(50+hash(k)*70);
+  return cached(`bf${k}`, 30, h, ()=>{ R(0,0,30,h,'#3a2a6e'); for(let r=5;r<h-8;r+=6) for(let c=4;c<26;c+=6) if(hash(k*31+r*7+c)>0.62) R(c,r,2,3,'#ffcf5a'); });
+}
+function nearBuilding(k){
+  const h=Math.round(38+hash(k+50)*64), top=26;
+  return cached(`bn${k}`, 46, h+top, ()=>{ const y=top;
+    R(0,y,46,h,'#1d1538'); R(0,y,46,2,'#2e2356');
+    for(let r=6;r<h-6;r+=8) for(let c=5;c<41;c+=8){ const sv=hash(k*17+r*3+c); R(c,y+r,4,4, sv>0.55?'#ffd23f':'#2a2050'); }
+    if(hash(k+3)>0.6) R(30,y-10,1,10,'#1d1538');
+    if(mod(k,4)===0){ const by=y-24; R(5,by+18,2,6,'#1d1538'); R(38,by+18,2,6,'#1d1538'); R(2,by,42,18,'#111'); R(3,by+1,40,16,'#ffd23f');
+      R(9,by+6,11,6,'#111'); R(25,by+6,11,6,'#111'); R(20,by+7,5,2,'#111'); R(10,by+7,3,2,'#6ad8ff'); R(26,by+7,3,2,'#6ad8ff'); R(6,by+7,3,1,'#111'); R(36,by+7,3,1,'#111'); }
+  });
+}
+let fontsReady=false;
+function signBoard(lbl){
+  ctx.font='6px "Press Start 2P", monospace'; const w=Math.ceil(ctx.measureText(lbl).width)+10;
+  return cached(`sign${lbl}|${fontsReady}`, w+2, 40, ()=>{
+    R(w/2-1,12,3,28,'#6b4220'); R(0,0,w,14,'#2a1606'); R(1,1,w-2,12,'#a0652a'); R(1,1,w-2,1,'#c98a4a'); text(lbl,w/2,4,'#fff4d6',6); });
+}
+/* Detailed mountains: sunlit and shadowed faces split along a ridge spine, jagged rock edges,
+   gullies, textured rock, two-tone snow caps, warm sunset rim light, haze toward the base. */
+const MTN_PAL = {   // lit, shadow, crease, snow-lit, snow-shadow, rim, haze, haze-amount
+  far:  ['#6a5a8c','#463c6c','#3a3260','#f2e6f2','#b4a8d4','#ffb48a','#8a5a7e',0.45],
+  mid:  ['#4c4c78','#2c2c50','#22223e','#eef0fa','#a4acd8','#ffa070','#5a4a72',0.30],
+  big:  ['#4c4c78','#2c2c50','#22223e','#eef0fa','#a4acd8','#ffa070','#5a4a72',0.30],
+  near: ['#2e3452','#1a1e36','#13162a','#d8deee','#8c96c0','#e0805e','#2a2a48',0.18],
+};
+function mountain(seed, pal){
+  const sc = pal==='big'?1.35 : pal==='far'?1.25 : pal==='near'?0.6 : 1;
+  const w=Math.round((170+hash(seed)*90)*sc), h=Math.round((80+hash(seed+1)*60)*sc);
+  return cached(`mtn${seed}|${pal}`, w, h, ()=>{
+    const C=MTN_PAL[pal].slice(0,7).map(c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]), haze=MTN_PAL[pal][7];
+    const img=ctx.createImageData(w,h), d=img.data, px=w*(0.38+hash(seed+2)*0.24), half=w/2;
+    const tops=new Array(w);
+    for(let x=0;x<w;x++){
+      const dd=Math.min(1,Math.abs(x-px)/(x<px?px:w-px));
+      let top=h*Math.pow(1-dd,1.15);
+      top += (hash(Math.floor(x/3)+seed*7)-0.5)*5*(1-dd*0.5) + Math.sin(x*0.13+seed)*3*(1-dd);   // jagged ridge
+      if(hash(Math.floor(x/9)+seed*3)>0.8) top-=4*(1-dd);                                        // notches
+      tops[x]=Math.max(0,Math.round(h-top));
+    }
+    const peakY=Math.min(...tops), lean=(hash(seed+3)-0.35)*0.5;
+    for(let x=0;x<w;x++) for(let y=tops[x]; y<h; y++){
+      const spine = px + (y-peakY)*lean + Math.sin(y*0.18+seed)*3;      // ridge line between lit and shaded faces
+      const lit = x < spine;
+      const snowLine = peakY + h*0.26 + (hash(Math.floor(x/4)+seed*5)-0.5)*8 + Math.sin(x*0.2)*3;
+      let c;
+      if(y < snowLine) c = lit ? C[3] : C[4];
+      else {
+        c = lit ? C[0] : C[1];
+        const g = Math.sin(((x-spine)*(lit?0.9:-0.9) + y*0.7)*0.32 + seed);                        // diagonal gullies
+        if(g>0.93 && hash(Math.floor((x*0.6+y)/9)*3.1+Math.floor(x/14)+seed)>0.45) c = lit ? C[2] : C[0];   // broken, irregular creases
+        else if(hash(x*31.7+y*17.3+seed)>0.94) c = lit ? C[1] : C[2];                               // rock speckle
+      }
+      if(y===tops[x] || y===tops[x]+1 && lit) c = y < snowLine ? (lit?[255,255,255]:C[3]) : (lit? C[5] : C[0]); // sunset rim
+      if(Math.abs(x-spine)<0.8 && y>snowLine) c = C[2];
+      const k=Math.pow((y-peakY)/(h-peakY),2)*haze, i=(y*w+x)*4;                                   // haze toward the base
+      d[i]=c[0]+(C[6][0]-c[0])*k; d[i+1]=c[1]+(C[6][1]-c[1])*k; d[i+2]=c[2]+(C[6][2]-c[2])*k; d[i+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+  });
+}
+/* Big Sur headlands the bridge spans between: scrubby hills that drop into the canyon as rock walls,
+   with the highway cut along the hillside at deck height. side -1 = left of the bridge, +1 = right. */
+function headland(side, deckY, waterY, bottom){
+  const w=212, y0=deckY-62, h=bottom-y0, dY=deckY-y0, wY=waterY-y0;
+  return cached(`head${side}|${deckY}|${waterY}|${bottom}`, w, h, ()=>{
+    const img=ctx.createImageData(w,h), d=img.data, top=new Array(w);
+    const P=(c)=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+    const Sd=P('#3f5630'), G=P('#7f9a56'), Gs=P('#56703e'), Gh=P('#a9c474'), Rk=P('#8c7c64'), Rs=P('#665844'), Rd=P('#4e4334'), Rd2=P('#a39276'), Rw=P('#b9b5ab'), Rl=P('#e2ded4'), Hz=P('#b4dce4');
+    for(let x=0;x<w;x++){
+      const u = side<0 ? x/(w-1) : 1-x/(w-1);                       // u=1 at the bridge end
+      let tp = dY - 50*Math.exp(-(((u-0.45)/0.26)**2)) - 2 + (hash(Math.floor(x/3)+side*91)-0.5)*3;
+      if(u<0.16) tp += (0.16-u)/0.16*(wY-dY+6);                      // far end slopes down to the sea
+      if(u>0.97) tp = dY-1;
+      top[x]=Math.round(tp);
+    }
+    for(let x=0;x<w;x++){
+      const u = side<0 ? x/(w-1) : 1-x/(w-1), slope=(top[Math.min(w-1,x+1)]-top[Math.max(0,x-1)]);
+      const litFace = slope>0;                                       // light from the upper left
+      for(let y=Math.max(0,top[x]); y<h; y++){
+        let c;
+        const depth=y-top[x], wall = u>0.9 && y>dY+2, seaCliff = y>h-9;
+        if(depth<2) c = litFace?Gh:G;
+        else if(wall || seaCliff){                                     // canyon wall under the bridge end, sea cliffs at the waterline
+          c = litFace?Rk:Rs; const n=hash(x*13.1+y*7.7+side*3);
+          if(n>0.9) c=Rd; else if(n>0.83) c=Rd2;
+          if((y+Math.floor(x/5))%9===0 && n>0.4) c=Rd;                // strata
+          if(u>0.985) c=Rd;                                          // shadowed lip of the wall
+        } else {                                                     // coastal scrub, darker further down the slope
+          c = (litFace && depth<22)?G:Gs; const n=hash(x*5.3+y*11.9+side);
+          if(n>0.9 || (depth>22 && n>0.7)) c=Sd; else if(n>0.82 && depth<22) c=Gh;
+        }
+        if(u>0.55 && y>=dY && y<dY+3) c = y===dY? Rl : Rw;          // highway cut into the hillside
+        if(y>=h-2 && hash(x*3.3+y+side)>0.45) c = Rl;                // surf foam where the rock meets the sea
+        const k=0.22, i=(y*w+x)*4;                                   // a touch of sea haze
+        d[i]=c[0]+(Hz[0]-c[0])*k; d[i+1]=c[1]+(Hz[1]-c[1])*k; d[i+2]=c[2]+(Hz[2]-c[2])*k; d[i+3]=255;
+      }
+    }
+    ctx.putImageData(img,0,0);
+  });
+}
+/* A larger, hazier coastal mountain that sits behind the gap between two headlands. */
+function bigHill(deckY, bottom){
+  const w=300, peak=104, y0=deckY-peak-4, h=bottom-y0, dY=deckY-y0;
+  return cached(`bighill|${deckY}|${bottom}`, w, h, ()=>{
+    const img=ctx.createImageData(w,h), d=img.data, top=new Array(w);
+    const P=(c)=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+    const G=P('#7a965a'), Gs=P('#4f6a40'), Gh=P('#a4c07a'), Sd=P('#3e5434'), Rk=P('#8e8070'), Rs=P('#6a5e50'), Rl=P('#e2ded4'), Hz=P('#a8d2de');
+    for(let x=0;x<w;x++){ const u=(x-w*0.47)/(w*0.5);
+      let tp = h - (peak+dY-dY) - 4;                                   // start at the summit line
+      tp = (y0+4+(1-Math.exp(-(u*u)*2.6))*(h-14)) - y0;                 // broad bell shape, base near the sea
+      tp += (hash(Math.floor(x/3)+517)-0.5)*3 + Math.sin(x*0.09)*2;
+      top[x]=Math.round(Math.max(0,tp)); }
+    for(let x=0;x<w;x++){
+      const slope=top[Math.min(w-1,x+1)]-top[Math.max(0,x-1)], lit=slope>0;
+      for(let y=top[x]; y<h; y++){
+        const depth=y-top[x], n=hash(x*5.7+y*9.1+3); let c;
+        if(depth<2) c = lit?Gh:G;
+        else if(y>h-9 || (depth>4 && depth<16 && Math.abs(x-w*0.47)<36 && n>0.35)){ c = lit?Rk:Rs; if(n>0.9) c=Rs; }   // rocky summit + sea cliffs
+        else { c = (lit && depth<26)?G:Gs; if(n>0.9 || (depth>26 && n>0.72)) c=Sd; else if(n>0.83 && depth<26) c=Gh; }
+        if(y>=h-2 && hash(x*3.3+y)>0.45) c=Rl;                                   // surf foam
+        const k=0.34, i=(y*w+x)*4;                                               // further away: more haze
+        d[i]=c[0]+(Hz[0]-c[0])*k; d[i+1]=c[1]+(Hz[1]-c[1])*k; d[i+2]=c[2]+(Hz[2]-c[2])*k; d[i+3]=255;
+      }
+    }
+    ctx.putImageData(img,0,0);
   });
 }
 function drawWater(top, bottom, par, pal='day'){
@@ -223,7 +360,7 @@ function drawWater(top, bottom, par, pal='day'){
   ctx.restore();
   if(pal==='sunset'){
     // deepen to dark blue toward the shore (front), in soft pixel steps
-    const d=bottom-top; for(let y=Math.round(top+d*0.25); y<bottom; y++){ const k=(y-top-d*0.25)/(d*0.75); alpha(Math.round((0.1+0.75*k)*12)/12); R(0,y,W,1,'#0e2a72'); } alpha(1);
+    const d=bottom-top; blit(cached(`shore${W}x${d}`, W, d, ()=>{ for(let y=Math.round(d*0.25); y<d; y++){ const k=(y-d*0.25)/(d*0.75); alpha(Math.round((0.1+0.75*k)*12)/12); R(0,y,W,1,'#0e2a72'); } alpha(1); }), 0, top);
     // warm sky glow reflected near the horizon
     const g=['#ffbe6b','#f6955a','#e0706c','#b8507a']; for(let i=0;i<g.length;i++){ alpha(0.42-i*0.09); R(0,top+i*3,W,3,g[i]); } alpha(1);
     R(0,top,W,1,'#ffd89a');
@@ -255,9 +392,9 @@ const BG = [
   bands(['#4f9cf5','#5aa8ff','#6ab4ff','#7cc0ff','#92ccff'],0,GY);
   repeat(0.15,150,(x,k)=>{ if(hash(k)<0.35) return; const y=18+hash(k+4)*60; disc(x+12,y,8,'#dbe9ff'); disc(x+23,y-4,10,'#dbe9ff'); disc(x+35,y,8,'#dbe9ff'); R(x+4,y,40,9,'#dbe9ff');
     disc(x+11,y-1,7,'#fff'); disc(x+22,y-5,9,'#fff'); disc(x+34,y-1,7,'#fff'); R(x+5,y-1,36,6,'#fff'); }, t*4);
-  repeat(0.25,170,(x,k)=>{ const r=60+hash(k)*40; for(let dx=-r;dx<=r;dx++){ const h=r*0.7*Math.sqrt(1-(dx/r)**2); R(x+dx+85,GY-h,1,h,'#4f9a6a'); } });
-  repeat(0.4,230,(x,k)=>{ const r=44+hash(k+2)*26; for(let dx=-r;dx<=r;dx++){ const h=r*0.75*Math.sqrt(1-(dx/r)**2); R(x+dx+110,GY-h,1,h,'#5fb06a'); R(x+dx+110,GY-h,1,1,'#7cc87a'); } });
-  repeat(0.6,120,(x,k)=>{ if(hash(k+7)<0.35) return; const c=oak(k%7, 0.9+hash(k)*0.6); blit(c, x+hash(k+1)*50, GY-c.height+2); });
+  repeat(0.25,170,(x,k)=>{ const c=hill(60+hash(k)*40, 0.7, '#4f9a6a'); blit(c, x+85-(c.width>>1), GY-c.height+1); });
+  repeat(0.4,230,(x,k)=>{ const c=hill(44+hash(k+2)*26, 0.75, '#5fb06a', '#7cc87a'); blit(c, x+110-(c.width>>1), GY-c.height+1); });
+  repeat(0.6,120,(x,k)=>{ if(hash(k+7)<0.35) return; const c=oak(k%7, qs(0.9+hash(k)*0.6)); blit(c, x+hash(k+1)*50, GY-c.height+2); });
   repeat(0.8,90,(x,k)=>{ if(hash(k+5)<0.5) return; blit(bush(k%6,'day',hash(k)>0.6?'#e8344a':null), x+hash(k+2)*40, GY-17); });
  },
  // 2 Big Sur
@@ -265,15 +402,18 @@ const BG = [
   bands(['#79c4da','#91d0e0','#acdde7','#c6e8ea','#e0f1ea'],0,GY);
   const hz=Math.round(GY*0.56); drawWater(hz, GY, 0.2);
   repeat(0.22,700,(x)=>{ const bx=x+140, by=hz-26;
+    { const m=bigHill(by, hz+16); blit(m, bx+451-m.width*0.47, hz+16-m.height); }   // bigger mountain filling the gap between headlands
+    blit(headland(-1, by, hz, hz+16), bx-8-200, by-62);     // hills the bridge connects to
+    blit(headland(1, by, hz, hz+16), bx+198, by-62);
     R(bx-8,by,10,60,'#bdb8ae'); R(bx+200,by,10,60,'#bdb8ae');
     for(let i=0;i<=200;i++){ const ay=by+7+32*((i-100)/100)**2; R(bx+i,ay,1,3,'#e2ddd2'); if(i%10===0) R(bx+i,by+3,1,ay-by-3,'#d4cfc4'); }
     R(bx-8,by,218,3,'#efebe2'); R(bx-8,by-2,218,1,'#cfcac0');
-    alpha(0.9); for(let i=0;i<6;i++){ const cx=mod(t*30+i*37,240)-20; if(cx>0&&cx<210) R(bx+cx,by-3,3,2,['#e63946','#2ec4b6','#ffd23f'][i%3]); } alpha(1);
+    alpha(0.9); for(let i=0;i<7;i++){ const cx=mod(t*30+i*53,380)-95; R(bx+cx,by-3,3,2,['#e63946','#2ec4b6','#ffd23f','#ffffff'][i%4]); } alpha(1);   // cars drive on past the bridge along the coast road
   });
   const off=cam*0.35; for(let sx=-mod(off,6)-6; sx<W+6; sx+=6){ const k=Math.floor((sx+off)/6); const h=26+20*Math.sin(k*0.19)+10*hash(k); R(sx,GY-h,6,h,'#5d6b4c'); R(sx,GY-h,6,2,'#7f9160'); }
   alpha(0.35); repeat(0.3,260,(x)=>{ R(x,hz-6,180,5,'#fff'); R(x+30,hz-10,110,4,'#fff'); }, t*8); alpha(1);
-  repeat(0.5,44,(x,k)=>{ if(hash(k)<0.3) return; const c=pine(k%6, 1.6+hash(k+1)*0.6, 'day'); blit(c, x, GY-c.height+2); });
-  repeat(0.75,70,(x,k)=>{ if(hash(k)<0.4) return; const c=pine(k%6+10, 1.1+hash(k+3)*0.3, 'day'); blit(c, x+hash(k)*20, GY-c.height+2); });
+  repeat(0.5,44,(x,k)=>{ if(hash(k)<0.3) return; const c=pine(k%6, qs(1.6+hash(k+1)*0.6), 'day'); blit(c, x, GY-c.height+2); });
+  repeat(0.75,70,(x,k)=>{ if(hash(k)<0.4) return; const c=pine(k%6+10, qs(1.1+hash(k+3)*0.3), 'day'); blit(c, x+hash(k)*20, GY-c.height+2); });
   repeat(0.85,60,(x,k)=>{ if(hash(k+9)<0.55) return; blit(bush(k%6+20,'sea'), x+hash(k)*30, GY-17); });
  },
  // 3 Valkyrie fortress (night)
@@ -295,12 +435,9 @@ const BG = [
  () => {
   bands(['#1e1442','#34195e','#5a2380','#8a3488','#c25a7e','#ee8a68','#ffc25a'],0,GY);
   stars(30, GY*0.25, 21);
-  repeat(0.25,34,(x,k)=>{ const h=50+hash(k)*70; R(x,GY-h,30,h,'#3a2a6e'); for(let r=GY-h+5;r<GY-8;r+=6) for(let c=4;c<26;c+=6) if(hash(k*31+r*7+c)>0.62) R(x+c,r,2,3,'#ffcf5a'); });
-  repeat(0.5,54,(x,k)=>{ const h=38+hash(k+50)*64; R(x,GY-h,46,h,'#1d1538'); R(x,GY-h,46,2,'#2e2356');
-    for(let r=GY-h+6;r<GY-6;r+=8) for(let c=5;c<41;c+=8){ const s=hash(k*17+r*3+c); const fl=hash(k*7+r+c+Math.floor(t*3))>0.985; R(x+c,r,4,4, fl?'#ffffff':(s>0.55?'#ffd23f':'#2a2050')); }
-    if(hash(k+3)>0.6) R(x+30,GY-h-10,1,10,'#1d1538');
-    if(mod(k,4)===0){ const by=GY-h-24; R(x+5,by+18,2,6,'#1d1538'); R(x+38,by+18,2,6,'#1d1538'); R(x+2,by,42,18,'#111'); R(x+3,by+1,40,16,'#ffd23f');
-      R(x+9,by+6,11,6,'#111'); R(x+25,by+6,11,6,'#111'); R(x+20,by+7,5,2,'#111'); R(x+10,by+7,3,2,'#6ad8ff'); R(x+26,by+7,3,2,'#6ad8ff'); R(x+6,by+7,3,1,'#111'); R(x+36,by+7,3,1,'#111'); } });
+  repeat(0.25,34,(x,k)=>{ const c=farBuilding(k); blit(c, x, GY-c.height); });
+  repeat(0.5,54,(x,k)=>{ const c=nearBuilding(k), h=c.height-26; blit(c, x, GY-c.height);
+    const fk=Math.floor(t*3); if(hash(k*7+fk)>0.82){ const rows=Math.max(1,Math.floor((h-12)/8)); R(x+5+8*Math.floor(hash(k+fk)*5), GY-h+6+8*Math.floor(hash(k*3+fk)*rows), 4,4,'#ffffff'); } });
  },
  // 5 ML lab
  () => {
@@ -326,18 +463,19 @@ const BG = [
     for(let i=0;i<5;i++) R(x+122+i*18,b-44,5,12,'#ffd88a'); disc(x+86,b-60,4,'#ffe7a8');
     R(x+60,b-92,22,2,'#fff'); R(x+90,b-92,22,2,'#fff'); R(x+108,b-58,100,2,'#fff'); });
   R(0,GY-22,W,22,'#dfe8f4'); R(0,GY-22,W,2,'#ffffff');
-  repeat(0.5,40,(x,k)=>{ if(hash(k)<0.3) return; const c=pine(k%6+30, 0.9+hash(k+5)*0.5, 'snow'); blit(c, x, GY-c.height-4); });
-  repeat(0.75,64,(x,k)=>{ if(hash(k+2)<0.45) return; const c=pine(k%6+40, 1.2+hash(k+1)*0.4, 'snow'); blit(c, x+hash(k)*24, GY-c.height+2); });
+  repeat(0.5,40,(x,k)=>{ if(hash(k)<0.3) return; const c=pine(k%6+30, qs(0.9+hash(k+5)*0.5), 'snow'); blit(c, x, GY-c.height-4); });
+  repeat(0.75,64,(x,k)=>{ if(hash(k+2)<0.45) return; const c=pine(k%6+40, qs(1.2+hash(k+1)*0.4), 'snow'); blit(c, x+hash(k)*24, GY-c.height+2); });
   for(let i=0;i<110;i++){ const sp=10+hash(i)*22; const x=mod(hash(i+1)*W*1.5-cam*0.7+Math.sin(t+i)*6, W), y=mod(hash(i+2)*GY+t*sp, GY); R(x,y,hash(i+3)>0.7?2:1,hash(i+3)>0.7?2:1,'#ffffff'); }
  },
  // 7 Base camp
  () => {
   bands(['#0f1630','#1c2550','#2e3570','#4f3d78','#8a4a6e','#d9725e','#f2a15a'],0,GY);
   stars(40, GY*0.3, 31);
-  repeat(0.15,130,(x,k)=>{ const h=60+hash(k)*55; tri(x+65,GY-h-14,190,h,'#2a2c4a'); tri(x+65,GY-h-14,46,h*0.24,'#e6e9f5'); });
-  repeat(0.3,60,(x,k)=>{ const h=40+hash(k+3)*25; tri(x+30,GY-h,90,h,'#20233e'); });
+  // just three big snowy mountains spread across the background (tallest in the middle, drawn last)
+  { const shift=(cam-7*Z)*0.15;
+    [[17,0.17],[12,0.83],[35,0.5]].forEach(([sd,fx])=>{ const c=mountain(sd,'big'); blit(c, W*fx - c.width/2 - shift, GY-c.height+6); }); }
   repeat(0.45,26,(x,k)=>{ const h=26+hash(k)*30; tri(x+10,GY-h,16,h,'#141d33'); R(x+9,GY-4,2,4,'#141d33'); });
-  repeat(0.65,70,(x,k)=>{ const v=hash(k+4); if(v<0.25) return; const c = v<0.6 ? pine(k%6+50, 1.2+hash(k)*0.5, 'dusk') : oak(k%7+20, 0.9+hash(k)*0.4, 'dusk'); blit(c, x+hash(k+1)*30, GY-c.height+2); });
+  repeat(0.65,70,(x,k)=>{ const v=hash(k+4); if(v<0.25) return; const c = v<0.6 ? pine(k%6+50, qs(1.2+hash(k)*0.5), 'dusk') : oak(k%7+20, qs(0.9+hash(k)*0.4), 'dusk'); blit(c, x+hash(k+1)*30, GY-c.height+2); });
   for(let i=0;i<14;i++){ const x=mod(hash(i)*W*2-cam*0.6+Math.sin(t*0.7+i)*10,W), y=GY-12-hash(i+9)*50+Math.sin(t*1.3+i)*4; if(Math.sin(t*2+i*1.9)>0.2) R(x,y,1,1,'#d4ff7a'); }
  },
  // 8 Castle night + fireworks
@@ -345,7 +483,7 @@ const BG = [
   bands(['#05030f','#0c0826','#160f3c','#231a52','#33256a'],0,GY);
   stars(100, GY*0.7, 41);
   const mx=W*0.18-cam*0.02; disc(mx,30,12,'#f7f3d8'); R(mx-4,26,3,3,'#d8d3b0'); R(mx+3,32,4,3,'#d8d3b0');
-  repeat(0.2,200,(x,k)=>{ const r=60+hash(k)*30; for(let dx=-r;dx<=r;dx+=1){ const h=r*0.5*Math.sqrt(1-(dx/r)**2); R(x+100+dx,GY-h,1,h,'#140f30'); } });
+  repeat(0.2,200,(x,k)=>{ const c=hill(60+hash(k)*30, 0.5, '#140f30'); blit(c, x+100-(c.width>>1), GY-c.height+1); });
   for(const p of sparks){ alpha(clamp(p.life,0,1)); R(p.x,p.y,1+(p.life>0.6),1+(p.life>0.6),p.c); } alpha(1);
  },
 ];
@@ -426,8 +564,7 @@ function drawGround(){
 function drawProp(p){
   const x=p.x-cam; if(x<-140||x>W+40) return; const b=GY;
   switch(p.type){
-    case 'sign': { const lbl=ZONES[p.z].sign; ctx.font='6px "Press Start 2P", monospace'; const w=Math.ceil(ctx.measureText(lbl).width)+10;
-      R(x+w/2-1,b-26,3,26,'#6b4220'); R(x,b-38,w,14,'#2a1606'); R(x+1,b-37,w-2,12,'#a0652a'); R(x+1,b-37,w-2,1,'#c98a4a'); text(lbl,x+w/2,b-34,'#fff4d6',6); break; }
+    case 'sign': { blit(signBoard(ZONES[p.z].sign), x, b-38); break; }
     case 'umbrella': { R(x+15,b-34,2,34,'#eee'); for(let i=0;i<8;i++) R(x+16-(i*2+2), b-38+i, (i*2+2)*2, 1, i%2?'#e63946':'#fff'); R(x-6,b-3,22,3,'#2ec4b6'); R(x+30,b-26,6,26,'#ffd23f'); R(x+31,b-25,4,24,'#e67e22'); break; }
     case 'bush': { disc(x+8,b-5,6,'#2e9b3e'); disc(x+18,b-7,8,'#3fb44f'); disc(x+28,b-5,6,'#2e9b3e'); R(x+2,b-4,32,4,'#3fb44f'); break; }
     case 'desk': { R(x,b-16,40,3,'#8a5a2b'); R(x+3,b-13,3,13,'#6b4220'); R(x+34,b-13,3,13,'#6b4220'); R(x+12,b-26,18,10,'#2b2b3a'); R(x+13,b-25,16,8,'#0d1b2a'); R(x+10,b-17,22,1,'#9a9ab0');
@@ -481,6 +618,8 @@ const floats=[], sparks=[];
 function pop(txt,x,y,c){ floats.push({txt,x,y,c,life:1.4}); }
 function hop(){ if(jt>=0.6) jt=0; }
 
+let pageMax=1;
+function measure(){ pageMax=Math.max(1,document.documentElement.scrollHeight-innerHeight); }
 function resize(){
   S = Math.max(2, Math.floor(Math.min(innerHeight/290, innerWidth/190)));   // more, smaller pixels: higher-resolution world
   W = Math.ceil(innerWidth/S); H = Math.ceil(innerHeight/S);
@@ -519,7 +658,7 @@ let hudCache='';
 /* ================= main loop ================= */
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now; t+=dt;
-  const maxS=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+  const maxS=pageMax;
   const p=clamp(scrollY/maxS,0,1);
   target = START + p*(END-START);
   let prev=hx;
@@ -588,16 +727,36 @@ function frame(now){
   else card = (lz>0.1 && lz<0.88) ? z : -1;
   if(card!==lastCard){ cards.forEach((c,i)=>{ const on=i===card; c.classList.toggle('on',on); c.setAttribute('aria-hidden', on?'false':'true'); if(on){ c.scrollTop=0; checkOverflow(c); } }); lastCard=card; }
   const pct=Math.round(p*100);
-  if(pct!==lastPct){ lastPct=pct; fillEl.style.width=pct+'%'; pctEl.textContent=pct+'%'; progEl.setAttribute('aria-valuenow',pct); }
+  if(pct!==lastPct){ lastPct=pct; fillEl.style.clipPath=`inset(0 ${100-pct}% 0 0)`; pctEl.textContent=pct+'%'; progEl.setAttribute('aria-valuenow',pct); }
   const hs2 = `${score}|${nBits}|${z}|${nBugs}`;
   if(hs2!==hudCache){ hudCache=hs2; hud.score.textContent=String(score).padStart(6,'0'); hud.bits.textContent=String(nBits).padStart(2,'0'); hud.bugs.textContent='×'+String(nBugs).padStart(2,'0'); hud.year.textContent=ZONES[z].year; }
 
   requestAnimationFrame(frame);
 }
 
-resize();
-addEventListener('resize',()=>{ if(lastCard>=0) checkOverflow(cards[lastCard]); });
-document.fonts && document.fonts.load('8px "Press Start 2P"').catch(()=>{});
+resize(); measure();
+addEventListener('resize',()=>{ measure(); if(lastCard>=0) checkOverflow(cards[lastCard]); });
+addEventListener('load', measure);
+document.fonts && document.fonts.load('8px "Press Start 2P"').then(()=>{ fontsReady=true; measure(); }).catch(()=>{});
+
+// pre-draw every tree, rock, bush, ground tile and water frame in idle time, nearest scenery first,
+// so nothing has to be drawn for the first time in the middle of a fast scroll
+const WARM=[];
+const sizes=(a,b)=>[...new Set(Array.from({length:Math.round((b-a)*100)+1},(_,i)=>qs(a+i/100)))];
+WARM.push(...[0,1,2,3].flatMap(f=>[()=>waterTile(f,'sunset'), ()=>waterTile(f,'day')]));
+WARM.push(()=>{ const hz=Math.round(GY*0.56), by=hz-26; headland(-1,by,hz,hz+16); }, ()=>{ const hz=Math.round(GY*0.56), by=hz-26; headland(1,by,hz,hz+16); }, ()=>{ const hz=Math.round(GY*0.56), by=hz-26; bigHill(by,hz+16); });
+for(const g of ['sand','grass','cliff','metal','street','circuit','snow','forest','stone']) for(let v=0;v<4;v++) WARM.push(()=>groundTile(g,v));
+for(let i=0;i<5;i++) for(const sz of sizes(0.6,1.1)) for(const sn of [false,true]) WARM.push(()=>rock(i,sz,sn));
+for(let i=0;i<6;i++) WARM.push(()=>bush(i,'day',null), ()=>bush(i,'day','#e8344a'), ()=>bush(i,'dusk',null), ()=>bush(i+20,'sea'));
+for(let i=0;i<3;i++) WARM.push(()=>stump(i));
+for(let i=0;i<7;i++) for(const sz of sizes(0.9,1.5)) WARM.push(()=>oak(i,sz));
+for(let i=0;i<6;i++){ for(const sz of sizes(1.6,2.2)) WARM.push(()=>pine(i,sz,'day')); for(const sz of sizes(1.1,1.4)) WARM.push(()=>pine(i+10,sz,'day')); }
+for(let i=0;i<6;i++){ for(const sz of sizes(0.9,1.4)) WARM.push(()=>pine(i+30,sz,'snow')); for(const sz of sizes(1.2,1.6)) WARM.push(()=>pine(i+40,sz,'snow')); }
+for(let i=0;i<6;i++) for(const sz of sizes(1.2,1.7)) WARM.push(()=>pine(i+50,sz,'dusk'));
+for(let i=0;i<7;i++) for(const sz of sizes(0.9,1.3)) WARM.push(()=>oak(i+20,sz,'dusk'));
+for(let i=0;i<6;i++) if(i<3) WARM.push(()=>mountain([17,12,35][i],'big'));
+const idle = window.requestIdleCallback ? (fn=>requestIdleCallback(fn,{timeout:120})) : (fn=>setTimeout(fn,16));
+(function pump(){ const t0=performance.now(); while(WARM.length && performance.now()-t0<6) WARM.shift()(); if(WARM.length) idle(pump); })();
 if('scrollRestoration' in history) history.scrollRestoration='manual';
 scrollTo(0,0);
 requestAnimationFrame(frame);

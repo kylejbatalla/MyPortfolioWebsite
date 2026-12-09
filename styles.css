@@ -91,7 +91,7 @@ ul.quest li::before{content:'';position:absolute;left:4px;top:.38em;width:8px;he
 .js .progress{display:flex;align-items:center;gap:10px;position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;
   width:min(560px,86vw);padding:6px 10px;background:rgba(0,0,0,.6);border:2px solid #fff;box-shadow:0 0 0 2px #000}
 .progress .bar{flex:1;height:14px;background:#14142e;border:2px solid #000;box-shadow:inset 0 0 0 2px #2c2c5a;position:relative;overflow:hidden}
-.progress .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--gold);
+.progress .fill{position:absolute;inset:0;clip-path:inset(0 100% 0 0);background:var(--gold);
   background-image:repeating-linear-gradient(90deg,transparent 0 10px,rgba(0,0,0,.18) 10px 12px);box-shadow:inset 0 3px 0 #ffe98a,inset 0 -3px 0 #c98a00}
 .progress .pct{font-family:'Press Start 2P',monospace;font-size:10px;color:#fff;text-shadow:2px 2px 0 #000;min-width:4.2em;text-align:right}
 
