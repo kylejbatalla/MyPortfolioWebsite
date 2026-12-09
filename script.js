@@ -7,15 +7,15 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ================= world config ================= */
 const Z = 800;                       // world px per zone
 const ZONES = [
-  {id:'1-1', name:'MONTEREY BAY', year:'2026', ground:'sand',    words:['HELLO','WORLD']},
-  {id:'1-2', name:'SKILL TREE',   year:'LV99', ground:'grass',   words:['JAVA','KOTLIN','PYTHON','C++','REACT','NEXT.JS','SQL','GCP']},
-  {id:'2-1', name:'BIG SUR',      year:'2025', ground:'cliff',   words:['UI/UX','SEO','DEPLOY','CLOUDFLARE']},
-  {id:'3-1', name:'VALKYRIE',     year:'2024', ground:'metal',   words:['J2EE','SCP +50%','CACHE','FLATLAF']},
-  {id:'4-1', name:'SNAP CITY',    year:'2022', ground:'street',  words:['ANDROID','MVVM','CI/CD','A/B 2X']},
-  {id:'5-1', name:'ML LAB',       year:'2019', ground:'circuit', words:['TENSORFLOW','PYTORCH']},
-  {id:'6-1', name:'ACADEMY',      year:'2016', ground:'snow',    words:['A.S.','B.S.','M.S.']},
-  {id:'7-1', name:'BASE CAMP',    year:'????',    ground:'forest',  words:['GAME DEV','FLIGHT SIM','PHOTO']},
-  {id:'8-1', name:'CASTLE',       year:'NEXT',    ground:'stone',   words:[]},
+  {sign:'MONTEREY BAY', name:'MONTEREY BAY', year:'2026', ground:'sand',    words:['HELLO','WORLD']},
+  {sign:'SKILL TREE', name:'SKILL TREE',   year:'LV99', ground:'grass',   words:['JAVA','KOTLIN','PYTHON','C++','REACT','NEXT.JS','SQL','GCP']},
+  {sign:'BIG SUR', name:'BIG SUR',      year:'2025', ground:'cliff',   words:['UI/UX','SEO','DEPLOY','CLOUDFLARE']},
+  {sign:'VALKYRIE', name:'VALKYRIE',     year:'2024', ground:'metal',   words:['J2EE','SCP +50%','CACHE','FLATLAF']},
+  {sign:'SNAP', name:'SNAP CITY',    year:'2022', ground:'street',  words:['ANDROID','MVVM','CI/CD','A/B 2X']},
+  {sign:'HARTNELL', name:'ML LAB',       year:'2019', ground:'circuit', words:['TENSORFLOW','PYTORCH']},
+  {sign:'ACADEMY', name:'ACADEMY',      year:'2016', ground:'snow',    words:['A.S.','B.S.','M.S.']},
+  {sign:'BASE CAMP', name:'BASE CAMP',    year:'????',    ground:'forest',  words:['GAME DEV','FLIGHT SIM','PHOTO']},
+  {sign:'CASTLE', name:'CASTLE',       year:'NEXT',    ground:'stone',   words:[]},
 ];
 const NZ = ZONES.length, L = NZ * Z;
 const START = 60;
@@ -87,7 +87,7 @@ ZONES.forEach((zn,z)=>{
   if(z<8) bugs.push({home: base+Z-78, x: base+Z-78, seed:z*7+1, dead:false, fx:false});
   const arcs = z===8 ? [120,250] : [70, Z-190];
   arcs.forEach(a=>{ for(let i=0;i<5;i++) coins.push({x: base+a+i*11, yo: 8+Math.round(9*Math.sin(Math.PI*i/4)), got:false, pop:0}); });
-  props.push({type:'sign', x:base+22, z});
+  props.push({type:'sign', x:base+(z===0?96:30), z});
 });
 [[0,'umbrella',520],[1,'bush',120],[1,'bush',700],[2,'desk',640],[3,'kiosk',110],[3,'kiosk',660],
  [4,'lamp',100],[4,'lamp',380],[4,'lamp',660],[5,'rack',100],[5,'rack',650],[6,'snowman',650],[6,'pine',110],
@@ -244,7 +244,8 @@ function drawGround(){
 function drawProp(p){
   const x=p.x-cam; if(x<-140||x>W+40) return; const b=GY;
   switch(p.type){
-    case 'sign': { R(x+12,b-26,3,26,'#6b4220'); R(x,b-38,28,14,'#2a1606'); R(x+1,b-37,26,12,'#a0652a'); R(x+1,b-37,26,1,'#c98a4a'); text(ZONES[p.z].id,x+14,b-35,'#fff4d6',8); break; }
+    case 'sign': { const lbl=ZONES[p.z].sign; ctx.font='6px "Press Start 2P", monospace'; const w=Math.ceil(ctx.measureText(lbl).width)+10;
+      R(x+w/2-1,b-26,3,26,'#6b4220'); R(x,b-38,w,14,'#2a1606'); R(x+1,b-37,w-2,12,'#a0652a'); R(x+1,b-37,w-2,1,'#c98a4a'); text(lbl,x+w/2,b-34,'#fff4d6',6); break; }
     case 'umbrella': { R(x+15,b-34,2,34,'#eee'); for(let i=0;i<8;i++) R(x+16-(i*2+2), b-38+i, (i*2+2)*2, 1, i%2?'#e63946':'#fff'); R(x-6,b-3,22,3,'#2ec4b6'); R(x+30,b-26,6,26,'#ffd23f'); R(x+31,b-25,4,24,'#e67e22'); break; }
     case 'bush': { disc(x+8,b-5,6,'#2e9b3e'); disc(x+18,b-7,8,'#3fb44f'); disc(x+28,b-5,6,'#2e9b3e'); R(x+2,b-4,32,4,'#3fb44f'); break; }
     case 'desk': { R(x,b-16,40,3,'#8a5a2b'); R(x+3,b-13,3,13,'#6b4220'); R(x+34,b-13,3,13,'#6b4220'); R(x+12,b-26,18,10,'#2b2b3a'); R(x+13,b-25,16,8,'#0d1b2a'); R(x+10,b-17,22,1,'#9a9ab0');
@@ -310,15 +311,9 @@ function resize(){
 }
 addEventListener('resize', resize);
 
-/* level select */
-const mapEl=document.getElementById('map');
-const mapBtns = ZONES.map((zn,z)=>{ const b=document.createElement('button'); b.type='button'; b.textContent=zn.id; b.title=`World ${zn.id}: ${zn.name}`;
-  b.addEventListener('click',()=>warp(z)); mapEl.appendChild(b); return b; });
-function warp(z){
-  const x = z===0 ? START : z*Z + 64;   // land just past the level's sign
-  const p = (x-START)/(END-START); const maxS=document.documentElement.scrollHeight-innerHeight;
-  teleport(p*maxS);
-}
+/* progress bar */
+const progEl=document.getElementById('progress'), fillEl=document.getElementById('fill'), pctEl=document.getElementById('pct');
+let lastPct=-1;
 function teleport(y){ tpPending=true; scrollTo({top:y, behavior:'instant'}); }
 document.getElementById('again').addEventListener('click',()=>teleport(0));
 addEventListener('keydown',e=>{
@@ -328,8 +323,15 @@ addEventListener('keydown',e=>{
 });
 
 const cards=[...document.querySelectorAll('.card')];
+// "scroll to view more" hint inside each dialog box; hidden for good once that box is scrolled
+cards.forEach(c=>{ const m=document.createElement('div'); m.className='more'; m.setAttribute('aria-hidden','true'); m.innerHTML='<span>▼ SCROLL HERE TO VIEW MORE ▼</span>'; c.appendChild(m);
+  c.addEventListener('scroll',()=>{ if(c.scrollTop>8) c.classList.add('scrolled'); },{passive:true}); });
+function checkOverflow(c){ c.classList.toggle('scrollable', c.scrollHeight - c.clientHeight > 12 || (c.classList.contains('scrollable') && c.scrollHeight - c.clientHeight > 0)); }
+// "scroll to start" disappears as soon as the visitor starts scrolling
+const startHint=document.getElementById('startHint');
+addEventListener('scroll',()=>{ if(startHint && scrollY>8) startHint.classList.add('gone'); },{passive:true});
 const $=id=>document.getElementById(id);
-const hud={score:$('score'),bits:$('bits'),world:$('world'),bugs:$('bugs'),year:$('year')};
+const hud={score:$('score'),bits:$('bits'),bugs:$('bugs'),year:$('year')};
 let hudCache='';
 
 /* ================= main loop ================= */
@@ -340,7 +342,7 @@ function frame(now){
   target = START + p*(END-START);
   let prev=hx;
   if(tpPending){ tpPending=false; hx=prev=target; jt=1; warpFx=1; }
-  let d=(target-hx)*Math.min(1,dt*7); d=clamp(d,-22,22); hx+=d; if(Math.abs(target-hx)<0.05) hx=target;
+  hx=target;   // follow the scroll exactly: the hero stops the moment scrolling stops
   vx=hx-prev; if(Math.abs(vx)>0.05) facing = vx<0; walkAcc+=Math.abs(vx);
   if(jt<1) jt=Math.min(1, jt+dt/0.42);
 
@@ -385,7 +387,6 @@ function frame(now){
   const bob = (!moving && jt>=1 && Math.sin(t*2.2)>0.85) ? 1 : 0;
   const ha = clamp((DOOR_X - hx)/18, 0, 1);
   if(ha>0){ alpha(ha); R(hx-cam-6, GY-1, 12, 1, 'rgba(0,0,0,0.35)'); spr(fr, hx-cam-8, GY-HERO_H-jy+bob, facing); alpha(1); }
-  if(!moving && jt>=1 && hx<START+4 && Math.sin(t*3)>0){ text('▼',hx-cam,GY-40,'#fff',8); }
 
   for(const f of floats){ alpha(clamp(f.life,0,1)); text(f.txt, f.x-cam, f.y, f.c, 8); } alpha(1);
 
@@ -402,15 +403,17 @@ function frame(now){
   if(z===0) card = lz<0.88 ? 0 : -1;
   else if(z===NZ-1) card = lz>0.4 ? z : -1;
   else card = (lz>0.1 && lz<0.88) ? z : -1;
-  if(card!==lastCard){ cards.forEach((c,i)=>{ const on=i===card; c.classList.toggle('on',on); c.setAttribute('aria-hidden', on?'false':'true'); if(on) c.scrollTop=0; }); lastCard=card; }
-  if(z!==lastZone){ mapBtns.forEach((b,i)=>b.toggleAttribute('aria-current',false)); mapBtns[z].setAttribute('aria-current','step'); lastZone=z; }
+  if(card!==lastCard){ cards.forEach((c,i)=>{ const on=i===card; c.classList.toggle('on',on); c.setAttribute('aria-hidden', on?'false':'true'); if(on){ c.scrollTop=0; checkOverflow(c); } }); lastCard=card; }
+  const pct=Math.round(p*100);
+  if(pct!==lastPct){ lastPct=pct; fillEl.style.width=pct+'%'; pctEl.textContent=pct+'%'; progEl.setAttribute('aria-valuenow',pct); }
   const hs2 = `${score}|${nBits}|${z}|${nBugs}`;
-  if(hs2!==hudCache){ hudCache=hs2; hud.score.textContent=String(score).padStart(6,'0'); hud.bits.textContent=String(nBits).padStart(2,'0'); hud.world.textContent=ZONES[z].id; hud.bugs.textContent='×'+String(nBugs).padStart(2,'0'); hud.year.textContent=ZONES[z].year; }
+  if(hs2!==hudCache){ hudCache=hs2; hud.score.textContent=String(score).padStart(6,'0'); hud.bits.textContent=String(nBits).padStart(2,'0'); hud.bugs.textContent='×'+String(nBugs).padStart(2,'0'); hud.year.textContent=ZONES[z].year; }
 
   requestAnimationFrame(frame);
 }
 
 resize();
+addEventListener('resize',()=>{ if(lastCard>=0) checkOverflow(cards[lastCard]); });
 document.fonts && document.fonts.load('8px "Press Start 2P"').catch(()=>{});
 if('scrollRestoration' in history) history.scrollRestoration='manual';
 scrollTo(0,0);

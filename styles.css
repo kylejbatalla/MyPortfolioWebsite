@@ -9,7 +9,7 @@ a{color:var(--gold)}
 .px{font-family:'Press Start 2P',ui-monospace,monospace}
 
 /* ---------- no-JS fallback: a plain readable resume ---------- */
-#game,.hud,.map,#track{display:none}
+#game,.hud,.progress,#track{display:none}
 .cards{max-width:820px;margin:0 auto;padding:24px 16px}
 .card{background:var(--panel);border:4px solid #fff;box-shadow:0 0 0 4px #000;padding:20px 24px;margin:0 0 28px}
 
@@ -63,7 +63,19 @@ ul.quest li::before{content:'';position:absolute;left:4px;top:.38em;width:8px;he
 .btn.gold{background:#d9a514;color:#1a1200;box-shadow:inset -4px -4px 0 #8a6a00,inset 4px 4px 0 #ffe27a,0 4px 0 #000}
 .btn:hover,.btn:focus-visible{transform:translateY(-2px);outline:none}
 .btn:focus-visible{box-shadow:0 0 0 3px #fff,0 4px 0 #000}
-.blink{font-family:'Press Start 2P',monospace;font-size:10px;color:#fff;margin:14px 0 0;animation:blink 1.1s steps(2,jump-none) infinite}
+/* "scroll to start" floats just above the hero's head, below the dialog box */
+.start-hint{display:none}
+.js .start-hint{display:block;position:fixed;left:max(30vw,130px);transform:translateX(-50%);bottom:calc(var(--reserve) * .7);z-index:4;margin:0;white-space:nowrap;text-align:center;pointer-events:none;
+  font-family:'Press Start 2P',monospace;font-size:clamp(11px,1.4vw,15px);color:var(--gold);text-shadow:3px 3px 0 #000,-1px -1px 0 #000;
+  animation:blink 1.1s steps(2,jump-none) infinite;transition:opacity .3s}
+.js .start-hint.gone{opacity:0;animation:none}
+/* "scroll to view more" pinned to the bottom edge of a dialog box whose content overflows */
+.more{display:none}
+.card.scrollable .more{display:block;position:sticky;bottom:calc(-1 * var(--pad,20px));margin:10px calc(-1 * var(--pad-x,24px)) calc(-1 * var(--pad,20px));
+  padding:22px 0 10px;text-align:center;pointer-events:none;font-family:'Press Start 2P',monospace;font-size:9px;color:#fff;
+  background:linear-gradient(to bottom,rgba(14,14,38,0),rgba(14,14,38,.97) 55%);text-shadow:2px 2px 0 #000;transition:opacity .25s}
+.card.scrollable .more span{animation:blink 1.1s steps(2,jump-none) infinite}
+.card.scrolled .more{opacity:0}
 @keyframes blink{50%{opacity:0}}
 .school{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0;align-items:start}
 .badge{font-family:'Press Start 2P',monospace;font-size:11px;background:#fff;color:#000;padding:8px 7px;box-shadow:3px 3px 0 var(--teal);min-width:46px;text-align:center}
@@ -75,18 +87,21 @@ ul.quest li::before{content:'';position:absolute;left:4px;top:.38em;width:8px;he
 .quests b{display:block;font-size:30px;line-height:1.1}
 .quests span{font-family:'Press Start 2P',monospace;font-size:8px;line-height:1.5;color:#dfe3ff}
 
-.js .map{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:5;gap:6px;padding:6px;
-  background:rgba(0,0,0,.55);border:2px solid #fff}
-.map button{font-family:'Press Start 2P',monospace;font-size:8px;color:#fff;background:#23234d;border:2px solid #5a5aa0;padding:6px 5px;cursor:pointer;white-space:nowrap}
-.map button[aria-current="step"]{background:var(--gold);color:#000;border-color:#fff}
-.map button:hover{border-color:#fff}
+/* progress bar: how far through the resume, 0–100% */
+.js .progress{display:flex;align-items:center;gap:10px;position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;
+  width:min(560px,86vw);padding:6px 10px;background:rgba(0,0,0,.6);border:2px solid #fff;box-shadow:0 0 0 2px #000}
+.progress .bar{flex:1;height:14px;background:#14142e;border:2px solid #000;box-shadow:inset 0 0 0 2px #2c2c5a;position:relative;overflow:hidden}
+.progress .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--gold);
+  background-image:repeating-linear-gradient(90deg,transparent 0 10px,rgba(0,0,0,.18) 10px 12px);box-shadow:inset 0 3px 0 #ffe98a,inset 0 -3px 0 #c98a00}
+.progress .pct{font-family:'Press Start 2P',monospace;font-size:10px;color:#fff;text-shadow:2px 2px 0 #000;min-width:4.2em;text-align:right}
 
 @media (max-width:640px){
   body{font-size:20px}
-  .js .card{padding:14px 16px}
+  .js .card{padding:14px 16px;--pad:14px;--pad-x:16px}
+  .js .start-hint{left:60%}
   .inv,.stats{grid-template-columns:1fr}
   .quests{grid-template-columns:1fr 1fr}
-  .map button{padding:5px 3px;font-size:7px}
-  .js .map{gap:3px;padding:4px;bottom:6px}
+  .js .progress{bottom:8px;padding:5px 8px;gap:8px}
+  .progress .pct{font-size:8px}
 }
-@media (prefers-reduced-motion:reduce){ .js .card,.js .card.on{transition:none} .blink{animation:none} }
+@media (prefers-reduced-motion:reduce){ .js .card,.js .card.on{transition:none} .start-hint,.more span{animation:none!important} }
