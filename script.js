@@ -353,6 +353,36 @@ function bigHill(deckY, bottom){
     ctx.putImageData(img,0,0);
   });
 }
+/* Northern lights: rippling curtains drawn as 2-px columns, each a stretched copy of one
+   pre-drawn vertical strip (purple fringe on top, green body, bright lower edge). */
+function auroraStrip(){
+  return cached('aurora', 1, 64, ()=>{
+    for(let y=0;y<64;y++){
+      let c, a;
+      if(y<20){ c='#a060d8'; a=y/20*0.32; }
+      else if(y<50){ c=y<30?'#6ad0c0':'#3fe39a'; a=0.32+(y-20)/30*0.45; }
+      else if(y<55){ c='#b8ffd8'; a=0.9; }
+      else { c='#3fe39a'; a=0.55*(1-(y-55)/9); }
+      alpha(a); R(0,y,1,1,c);
+    }
+    alpha(1);
+  });
+}
+function drawAurora(){
+  const strip=auroraStrip(), keep=ctx.globalAlpha;
+  [[0.52,0.05,0,1],[0.40,0.03,2.1,0.7]].forEach(([cy,par,seed,str])=>{
+    for(let x=0;x<W;x+=2){
+      const wx=x+cam*par;
+      const base = GY*cy + Math.sin(wx*0.018+t*0.18+seed)*14 + Math.sin(wx*0.047-t*0.11+seed)*6;
+      const hgt  = 46 + Math.sin(wx*0.031+t*0.27+seed)*16 + Math.sin(wx*0.09+seed)*6;
+      let it = 0.25 + 0.6*Math.sin(wx*0.021-t*0.33+seed) + 0.4*Math.sin(wx*0.064+t*0.5+seed);
+      if(hash(Math.floor(wx/2)+seed*7)>0.86) it+=0.35;                     // bright folds in the curtain
+      it=clamp(it,0,1)*str; if(it<0.05) continue;
+      ctx.globalAlpha=keep*it; ctx.drawImage(strip, x, Math.round(base-hgt), 2, Math.round(hgt));
+    }
+  });
+  ctx.globalAlpha=keep;
+}
 function drawWater(top, bottom, par, pal='day'){
   const tile=waterTile(Math.floor(t*0.5)%4, pal), ox=mod(cam*par+t*0.6, 128);   // slow, gentle shimmer
   ctx.save(); ctx.beginPath(); ctx.rect(0,top,W,bottom-top); ctx.clip();
@@ -455,14 +485,17 @@ const BG = [
  },
  // 6 Academy (Lund winter)
  () => {
-  bands(['#2f3b5e','#435278','#5c6e96','#7f93b6','#a9bad4'],0,GY);
-  repeat(0.2,560,(x)=>{ const b=GY-22, c='#4a5a80', d='#3c4a6e';
+  bands(['#04061a','#080d2a','#0c143a','#111c4a','#16245a','#1c2c66'],0,GY);   // winter night
+  stars(90, GY*0.75, 61);
+  drawAurora();
+  repeat(0.2,560,(x)=>{ const b=GY-22, c='#26304f', d='#1e2742';
     R(x+60,b-92,22,92,c); R(x+90,b-92,22,92,c); tri(x+71,b-122,24,30,d); tri(x+101,b-122,24,30,d); R(x+70,b-124,2,3,'#ffd88a'); R(x+100,b-124,2,3,'#ffd88a');
     R(x+112,b-58,96,58,c); for(let i=0;i<10;i++) R(x+110+i,b-58-i,100-2*i,1,d); disc(x+214,b-34,14,c); R(x+200,b-34,28,34,c);
-    [68,98].forEach(o=>{ R(o+x,b-74,6,12,'#ffd88a'); R(o+x+1,b-75,4,1,'#ffd88a'); R(o+x,b-40,6,12,'#2b3554'); });
+    [68,98].forEach(o=>{ R(o+x,b-74,6,12,'#ffd88a'); R(o+x+1,b-75,4,1,'#ffd88a'); R(o+x,b-40,6,12,'#ffc870'); });
     for(let i=0;i<5;i++) R(x+122+i*18,b-44,5,12,'#ffd88a'); disc(x+86,b-60,4,'#ffe7a8');
-    R(x+60,b-92,22,2,'#fff'); R(x+90,b-92,22,2,'#fff'); R(x+108,b-58,100,2,'#fff'); });
-  R(0,GY-22,W,22,'#dfe8f4'); R(0,GY-22,W,2,'#ffffff');
+    R(x+60,b-92,22,2,'#d8e4ff'); R(x+90,b-92,22,2,'#d8e4ff'); R(x+108,b-58,100,2,'#d8e4ff'); });
+  R(0,GY-22,W,22,'#b4c4e2'); R(0,GY-22,W,2,'#dce8ff');
+  alpha(0.14); R(0,GY-22,W,10,'#6affb8'); alpha(1);   // aurora glow on the snow
   repeat(0.5,40,(x,k)=>{ if(hash(k)<0.3) return; const c=pine(k%6+30, qs(0.9+hash(k+5)*0.5), 'snow'); blit(c, x, GY-c.height-4); });
   repeat(0.75,64,(x,k)=>{ if(hash(k+2)<0.45) return; const c=pine(k%6+40, qs(1.2+hash(k+1)*0.4), 'snow'); blit(c, x+hash(k)*24, GY-c.height+2); });
   for(let i=0;i<110;i++){ const sp=10+hash(i)*22; const x=mod(hash(i+1)*W*1.5-cam*0.7+Math.sin(t+i)*6, W), y=mod(hash(i+2)*GY+t*sp, GY); R(x,y,hash(i+3)>0.7?2:1,hash(i+3)>0.7?2:1,'#ffffff'); }
@@ -472,8 +505,10 @@ const BG = [
   bands(['#0f1630','#1c2550','#2e3570','#4f3d78','#8a4a6e','#d9725e','#f2a15a'],0,GY);
   stars(40, GY*0.3, 31);
   // just three big snowy mountains spread across the background (tallest in the middle, drawn last)
-  { const shift=(cam-7*Z)*0.15;
-    [[17,0.17],[12,0.83],[35,0.5]].forEach(([sd,fx])=>{ const c=mountain(sd,'big'); blit(c, W*fx - c.width/2 - shift, GY-c.height+6); }); }
+  // they keep a minimum spacing so they never squeeze together on narrow screens; when the screen is too narrow
+  // to show all three, the view pans across them as you walk through Base Camp (left one first, right one last)
+  { const sp=Math.max(W*0.33, 190), extra=sp-W*0.33, u=clamp((cam+W*0.3-7*Z)/Z,0,1), shift=(u-0.5)*(120+2*extra);
+    [[17,-1],[12,1],[35,0]].forEach(([sd,i])=>{ const c=mountain(sd,'big'); blit(c, W/2 + i*sp - c.width/2 - shift, GY-c.height+6); }); }
   repeat(0.45,26,(x,k)=>{ const h=26+hash(k)*30; tri(x+10,GY-h,16,h,'#141d33'); R(x+9,GY-4,2,4,'#141d33'); });
   repeat(0.65,70,(x,k)=>{ const v=hash(k+4); if(v<0.25) return; const c = v<0.6 ? pine(k%6+50, qs(1.2+hash(k)*0.5), 'dusk') : oak(k%7+20, qs(0.9+hash(k)*0.4), 'dusk'); blit(c, x+hash(k+1)*30, GY-c.height+2); });
   for(let i=0;i<14;i++){ const x=mod(hash(i)*W*2-cam*0.6+Math.sin(t*0.7+i)*10,W), y=GY-12-hash(i+9)*50+Math.sin(t*1.3+i)*4; if(Math.sin(t*2+i*1.9)>0.2) R(x,y,1,1,'#d4ff7a'); }
